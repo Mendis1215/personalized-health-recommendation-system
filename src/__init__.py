@@ -17,6 +17,8 @@ from .prediction import (
     predict_health_risks
 )
 
+from .recommendations import generate_recommendations
+
 __all__ = [
     "RAW_FEATURE_COLUMNS",
     "ENGINEERED_FEATURE_COLUMNS",
@@ -26,5 +28,6 @@ __all__ = [
     "create_engineered_features",
     "classify_bmi",
     "HealthRiskPredictor",
-    "predict_health_risks"
+    "predict_health_risks",
+    "generate_recommendations"
 ]

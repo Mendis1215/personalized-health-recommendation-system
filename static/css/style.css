@@ -1,0 +1,69 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --primary: #0d9488;
+    --primary-hover: #0f766e;
+}
+
+body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Clinical PDF / Print Stylesheet */
+@media print {
+    @page {
+        margin: 1.2cm;
+        size: A4 portrait;
+    }
+
+    /* Hide Web Navigation & Interactive Controls */
+    header,
+    #health-form,
+    #loading-state,
+    #error-banner,
+    .quick-presets,
+    button,
+    footer,
+    nav {
+        display: none !important;
+    }
+
+    body {
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        font-size: 11pt !important;
+    }
+
+    /* Show Print Header */
+    .print-header {
+        display: block !important;
+        margin-bottom: 1.5rem !important;
+        padding-bottom: 0.75rem !important;
+        border-bottom: 2px solid #0d9488 !important;
+    }
+
+    #results-section {
+        display: block !important;
+        margin-top: 0 !important;
+    }
+
+    .shadow-sm, .shadow-md, .shadow-inner, .shadow-lg {
+        box-shadow: none !important;
+    }
+
+    .border {
+        border-color: #cbd5e1 !important;
+    }
+
+    /* Ensure chart is visible and clear */
+    #riskChart {
+        max-height: 260px !important;
+    }
+
+    /* Page break control */
+    .page-break-inside-avoid {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}
