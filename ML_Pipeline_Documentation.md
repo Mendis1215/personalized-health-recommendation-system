@@ -326,20 +326,15 @@ Therefore, no duplicate rows were removed.
 
 Data validation
 
-Important health-related variables were inspected for suspicious values.
-
-Examples:
-
-Age
-BMI
-Systolic BP
-Diastolic BP
-
-Categorical variables were also inspected to understand their possible values and frequencies.
+Important health-related variables were inspected for suspicious values:
+- Age: Verified within realistic physiological bounds (19–90 years).
+- BMI: Verified within realistic physiological bounds (15.0–39.2).
+- Blood Pressure: Data validation detected 150 records (0.15% of the dataset) where systolic blood pressure was less than or equal to diastolic blood pressure (systolic_bp <= diastolic_bp), which is physiologically impossible. These 150 invalid records were removed, resulting in 97,147 cleaned records.
+- Categorical variables were also inspected to verify unique values and frequency distributions.
 
 Output
 
-The validated dataset was saved as:
+The validated dataset (97,147 rows × 33 columns) was saved as:
 
 data/interim/clean_health_data.csv
 11. Notebook 03 - Exploratory Data Analysis
@@ -460,67 +455,43 @@ Feature engineering is used to create better input features, not to create the t
 
 16. Engineered Features
 
-Six new features were created.
+Seven new clinical and lifestyle features were created:
 
 16.1 Pulse Pressure
-pulse_pressure =
-systolic_bp - diastolic_bp
-
-This provides an additional representation of blood pressure.
+pulse_pressure = systolic_bp - diastolic_bp
+Provides an additional clinical indicator of arterial stiffness and cardiovascular risk.
 
 16.2 BMI Category
+Categorical representation of BMI:
+- BMI < 18.5: Underweight
+- 18.5 <= BMI < 25.0: Normal
+- 25.0 <= BMI < 30.0: Overweight
+- BMI >= 30.0: Obese
+Provides categorical nonlinear grouping alongside raw numerical BMI.
 
-BMI was converted into a categorical variable:
+16.3 Mean Arterial Pressure (MAP)
+MAP = diastolic_bp + (systolic_bp - diastolic_bp) / 3
+Represents average arterial pressure during a single cardiac cycle.
 
-BMI < 18.5
-    → Underweight
+16.4 Glucose Difference
+glucose_difference = glucose_postprandial - glucose_fasting
+Captures the glycemic fluctuation between postprandial and fasting states.
 
-18.5–24.9
-    → Normal
+16.5 Total-to-HDL Cholesterol Ratio
+total_to_hdl_ratio = cholesterol_total / hdl_cholesterol
+Standard lipid ratio evaluating atherogenic risk (with zero-division safeguard).
 
-25–29.9
-    → Overweight
+16.6 Physical Activity Level
+activity_level binned from physical_activity_minutes_per_week:
+- <= 150 mins/week: Low
+- 151–300 mins/week: Moderate
+- > 300 mins/week: High
 
-30+
-    → Obese
-
-This gives the model both:
-
-Numerical BMI
-
-and:
-
-Categorical BMI Category
-16.3 Mean Arterial Pressure
-
-The following formula was used:
-
-MAP =
-Diastolic BP +
-(Systolic BP - Diastolic BP) / 3
-
-This provides another representation of blood pressure.
-
-16.4 Physical Activity Hours per Week
-
-The original physical activity measurement was converted from minutes to hours:
-
-physical_activity_hours_per_week =
-physical_activity_minutes_per_week / 60
-16.5 Glucose Difference
-
-The difference between postprandial and fasting glucose was calculated:
-
-glucose_difference =
-glucose_postprandial - glucose_fasting
-16.6 Total-to-HDL Cholesterol Ratio
-
-The following ratio was calculated:
-
-total_to_hdl_ratio =
-cholesterol_total / hdl_cholesterol
-
-This provides a derived cholesterol-related feature.
+16.7 Sleep Category
+sleep_category binned from sleep_hours_per_day:
+- < 6 hours/day: Low
+- 6–9 hours/day: Optimal
+- > 9 hours/day: High
 
 17. Feature Validation
 
@@ -565,10 +536,10 @@ Build a reusable preprocessing pipeline.
 Save the pipeline.
 19. Train-Test Split
 
-The dataset was divided into:
+The cleaned dataset (97,147 records) was divided into:
 
-80% → Training data
-20% → Testing data
+80% → Training data (77,717 records)
+20% → Testing data (19,430 records)
 
 using:
 
@@ -756,12 +727,13 @@ means the model explains approximately 95% of the variation in the target under 
 
 The evaluation produced the following best-model results for the five target variables:
 
-Target Variable	Best Model	MAE	RMSE	R²
-Diabetes Risk	Linear Regression	1.714473	2.170258	0.961087
-Hypertension Risk	Ridge Regression	2.018995	2.533213	0.960430
-Heart Disease Risk	Gradient Boosting	3.292623	4.178837	0.926755
-Obesity Risk	Gradient Boosting	1.267963	1.592833	0.979284
-Cholesterol Risk	Gradient Boosting	0.930187	1.173354	0.991975
+| Target Variable | Best Model | MAE | RMSE | R² |
+|---|---|---|---|---|
+| Diabetes Risk | Linear / Ridge Regression | 1.7391 | 2.1994 | 0.9600 |
+| Hypertension Risk | Ridge Regression | 2.0119 | 2.5264 | 0.9608 |
+| Heart Disease Risk | Gradient Boosting | 3.2795 | 4.1768 | 0.9269 |
+| Obesity Risk | Gradient Boosting | 1.2754 | 1.5937 | 0.9790 |
+| Cholesterol Risk | Gradient Boosting | 0.9300 | 1.1700 | 0.9920 |
 
 The best model is therefore selected per target variable, rather than forcing one model to predict all five risks.
 
@@ -857,20 +829,20 @@ Five Risk Scores
 
 35. New User Prediction
 
-The prediction pipeline accepts health information without the five target variables.
+The prediction pipeline accepts raw health information (28 features) without the five target variables.
 
-The system calculates the engineered features:
+The system calculates the 7 engineered features:
+- pulse_pressure
+- bmi_category
+- mean_arterial_pressure
+- glucose_difference
+- total_to_hdl_ratio
+- activity_level
+- sleep_category
 
-pulse_pressure
-bmi_category
-mean_arterial_pressure
-physical_activity_hours_per_week
-glucose_difference
-total_to_hdl_ratio
+The 35 combined features are aligned and transformed through the saved preprocessing pipeline (yielding 60 standardized and one-hot encoded features).
 
-The data is then passed through the saved preprocessing pipeline.
-
-Finally, the selected models generate the five risk scores.
+Finally, the selected final models predict the five risk scores, clipped to the valid range [0, 100].
 
 36. Prediction Output
 
@@ -1241,50 +1213,56 @@ Health-Recommendation-System/
 │
 ├── data/
 │   ├── raw/
-│   │   └── health_risk_dataset.csv
-│   │
+│   │   └── health_risk_dataset.csv          # Raw dataset (97,297 rows, 33 columns)
 │   ├── interim/
-│   │   └── clean_health_data.csv
-│   │
+│   │   └── clean_health_data.csv            # Cleaned dataset (97,147 rows, invalid BP dropped)
 │   └── processed/
-│       ├── final_features.csv
-│       ├── targets.csv
-│       ├── X_train.csv
-│       ├── X_test.csv
-│       ├── y_train.csv
-│       └── y_test.csv
+│       ├── final_features.csv               # 35 input features (28 raw + 7 engineered)
+│       ├── targets.csv                      # 5 risk score targets
+│       ├── X_train.csv                      # Training features (77,717 rows, 35 columns)
+│       ├── X_test.csv                       # Testing features (19,430 rows, 35 columns)
+│       ├── y_train.csv                      # Training targets (77,717 rows, 5 targets)
+│       └── y_test.csv                       # Testing targets (19,430 rows, 5 targets)
 │
 ├── notebooks/
-│   ├── 01_Data_Understanding.ipynb
-│   ├── 02_Data_Cleaning.ipynb
-│   ├── 03_EDA.ipynb
-│   ├── 04_Feature_Engineering.ipynb
-│   ├── 05_Preprocessing_Pipeline.ipynb
-│   ├── 06_Model_Training.ipynb
-│   ├── 07_Model_Evaluation.ipynb
-│   ├── 08_Save_Model.ipynb
-│   └── 09_Prediction_Test.ipynb
+│   ├── 01_Data_Understanding.ipynb         # Raw dataset inspection & initial checks
+│   ├── 02_Data_Cleaning.ipynb               # Missing values, duplicates, BP validation
+│   ├── 03_EDA.ipynb                         # Distributions, correlations, visualizations
+│   ├── 04_Feature_Engineering.ipynb         # 7 derived clinical & lifestyle features
+│   ├── 05_Preprocessing_Pipeline.ipynb      # Train/test split & 60-feature ColumnTransformer
+│   ├── 06_Model_Training.ipynb              # 5 candidate regression algorithms
+│   ├── 07_Model_Evaluation.ipynb            # MAE, RMSE, R² comparison across targets
+│   ├── 08_Save_Model.ipynb                  # Selection and export of winning models
+│   └── 09_Prediction_Test.ipynb             # End-to-end single and batch prediction tests
 │
-├── src/
-│   ├── data_loader.py
-│   ├── preprocessing.py
-│   ├── feature_engineering.py
-│   ├── train_model.py
-│   ├── evaluate_model.py
-│   ├── predict.py
-│   └── utils.py
+├── src/                                     # Reusable production Python package
+│   ├── __init__.py                          # Package exports
+│   ├── feature_engineering.py               # Feature derivation & BMI classification
+│   ├── prediction.py                        # HealthRiskPredictor & predict_health_risks()
+│   ├── preprocessing.py                     # Pipeline loading & transformation utils
+│   ├── cleaning.py                          # Data cleaning & validation functions
+│   ├── data_loader.py                       # Dataset loading utilities
+│   ├── utils.py                             # Risk score formatting & banding helpers
+│   ├── model_training.py                    # Candidate model definitions
+│   ├── model_evaluation.py                  # Evaluation metrics calculation
+│   └── visualization.py                     # Feature importance & plotting helpers
 │
 ├── models/
-│   ├── feature_columns.pkl
-│   ├── preprocessing_pipeline.pkl
-│   └── final/
-│       └── trained final models
+│   ├── feature_columns.pkl                  # 35 raw/engineered input feature names
+│   ├── transformed_feature_columns.pkl      # 60 encoded feature names
+│   ├── preprocessing_pipeline.pkl           # Fitted ColumnTransformer pipeline
+│   ├── final_model_info.pkl                 # Model selection & target mapping metadata
+│   ├── candidates/                          # Saved candidate regression models
+│   └── final/                               # Winning production models:
+│       ├── diabetes_model.pkl               # Linear / Ridge Regression
+│       ├── hypertension_model.pkl           # Ridge Regression
+│       ├── heart_disease_model.pkl          # Gradient Boosting Regressor
+│       ├── obesity_model.pkl                # Gradient Boosting Regressor
+│       └── cholesterol_model.pkl            # Gradient Boosting Regressor
 │
 ├── outputs/
-│   ├── figures/
-│   ├── reports/
-│   ├── metrics/
-│   └── predictions/
+│   ├── metrics/                             # Evaluation results & final model selection CSVs
+│   └── predictions/                         # Sample and test prediction CSV outputs
 │
 ├── requirements.txt
 ├── README.md
