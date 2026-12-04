@@ -9,7 +9,6 @@ const TRANSLATIONS = {
 
         // Patient Identification
         sec_id_title: "Patient Identification",
-        sec_id_sub: "Records your assessment history securely in MongoDB",
         lbl_patient_id: "Patient ID (Optional)",
         ph_patient_id: "e.g. PAT-10492",
         lbl_patient_name: "Patient Full Name (Optional)",
@@ -29,8 +28,8 @@ const TRANSLATIONS = {
         opt_other: "Other",
         lbl_ethnicity: "Ethnicity *",
         opt_select_ethnicity: "Select Ethnicity",
-        opt_caucasian: "Caucasian",
-        opt_african_american: "African American",
+        opt_white: "White",
+        opt_black: "Black",
         opt_asian: "Asian",
         opt_hispanic: "Hispanic",
 
@@ -189,7 +188,6 @@ const TRANSLATIONS = {
 
         // Patient Identification
         sec_id_title: "රෝගී හඳුනාගැනීම",
-        sec_id_sub: "ඔබේ ඇගයීම් ඉතිහාසය MongoDB හි ආරක්ෂිතව සුරකියි",
         lbl_patient_id: "රෝගී හැඳුනුම්පත (විකල්ප)",
         ph_patient_id: "උදා: PAT-10492",
         lbl_patient_name: "රෝගියාගේ සම්පූර්ණ නම (විකල්ප)",
@@ -209,8 +207,8 @@ const TRANSLATIONS = {
         opt_other: "වෙනත්",
         lbl_ethnicity: "ජනවාර්ගිකත්වය *",
         opt_select_ethnicity: "ජනවාර්ගිකත්වය තෝරන්න",
-        opt_caucasian: "කොකේසියානු",
-        opt_african_american: "අප්‍රිකානු ඇමරිකානු",
+        opt_white: "සුදු ජාතික",
+        opt_black: "කළු ජාතික",
         opt_asian: "ආසියානු",
         opt_hispanic: "හිස්පැනික්",
 

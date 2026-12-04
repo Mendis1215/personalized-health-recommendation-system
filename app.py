@@ -51,8 +51,36 @@ DEFAULT_OPTIONAL_FEATURES = {
     "employment_status": "Employed"
 }
 
+ERROR_MESSAGES = {
+    "en": {
+        "missing_fields": "Missing {count} required field(s): {fields}",
+        "bp_invalid": "Systolic Blood Pressure must be strictly greater than Diastolic Blood Pressure.",
+        "age_range": "Age must be between 1 and 120.",
+        "bmi_range": "BMI must be within plausible clinical range (5 - 80).",
+        "invalid_format": "Invalid value format: {detail}",
+        "empty_request": "Empty or invalid request. Please provide JSON or form data.",
+        "prediction_failed": "Prediction failed: {detail}"
+    },
+    "si": {
+        "missing_fields": "අත්‍යවශ්‍ය දත්ත {count}ක් අඩුය: {fields}",
+        "bp_invalid": "ඉහළ රුධිර පීඩනය (Systolic) අනිවාර්යයෙන්ම පහළ රුධිර පීඩනයට (Diastolic) වඩා වැඩි විය යුතුය.",
+        "age_range": "වයස අවුරුදු 1ත් 120ත් අතර විය යුතුය.",
+        "bmi_range": "BMI අගය සායනිකව පිළිගත හැකි පරාසයේ (5 - 80) පැවතිය යුතුය.",
+        "invalid_format": "වැරදි අගය ආකෘතියකි: {detail}",
+        "empty_request": "හිස් හෝ වලංගු නොවන ඉල්ලීමකි. කරුණාකර වලංගු දත්ත ඇතුළත් කරන්න.",
+        "prediction_failed": "පුරෝකථනය අසාර්ථක විය: {detail}"
+    }
+}
 
-def _validate_payload(data: Dict[str, Any]) -> Tuple[bool, Any]:
+
+def _err_msg(key: str, lang: str = "en", **kwargs: Any) -> str:
+    """Return a localized backend error message for English ('en') or Sinhala ('si')."""
+    norm_lang = "si" if str(lang).lower().startswith("si") else "en"
+    template = ERROR_MESSAGES[norm_lang][key]
+    return template.format(**kwargs)
+
+
+def _validate_payload(data: Dict[str, Any], lang: str = "en") -> Tuple[bool, Any]:
     """Validate and cast 28 input fields from incoming JSON or Form."""
     normalized_data = dict(data)
     for col, default_val in DEFAULT_OPTIONAL_FEATURES.items():
@@ -61,7 +89,7 @@ def _validate_payload(data: Dict[str, Any]) -> Tuple[bool, Any]:
 
     missing = [col for col in RAW_FEATURE_COLUMNS if col not in normalized_data]
     if missing:
-        return False, f"Missing {len(missing)} required field(s): {missing}"
+        return False, _err_msg("missing_fields", lang, count=len(missing), fields=missing)
 
     cleaned: Dict[str, Any] = {}
     
@@ -88,16 +116,16 @@ def _validate_payload(data: Dict[str, Any]) -> Tuple[bool, Any]:
 
         # Basic clinical validity checks
         if cleaned.get("systolic_bp", 0) <= cleaned.get("diastolic_bp", 0):
-            return False, "Systolic Blood Pressure must be strictly greater than Diastolic Blood Pressure."
+            return False, _err_msg("bp_invalid", lang)
         if cleaned.get("Age", 0) <= 0 or cleaned.get("Age", 0) > 120:
-            return False, "Age must be between 1 and 120."
+            return False, _err_msg("age_range", lang)
         if cleaned.get("bmi", 0) <= 5 or cleaned.get("bmi", 0) > 80:
-            return False, "BMI must be within plausible clinical range (5 - 80)."
+            return False, _err_msg("bmi_range", lang)
 
         return True, cleaned
 
     except (ValueError, TypeError) as err:
-        return False, f"Invalid value format: {str(err)}"
+        return False, _err_msg("invalid_format", lang, detail=str(err))
 
 
 @app.route("/")
@@ -151,10 +179,11 @@ def predict():
     if not payload:
         return jsonify({
             "success": False,
-            "error": "Empty or invalid request. Please provide JSON or form data."
+            "error": _err_msg("empty_request", "en")
         }), 400
 
-    is_valid, result_or_err = _validate_payload(payload)
+    lang = payload.get("lang", "en")
+    is_valid, result_or_err = _validate_payload(payload, lang=lang)
     if not is_valid:
         return jsonify({
             "success": False,
@@ -166,7 +195,6 @@ def predict():
         patient_name = payload.get("patient_name") or payload.get("name")
         patient_id = payload.get("patient_id")
         patient_email = payload.get("patient_email") or payload.get("email")
-        lang = payload.get("lang", "en")
 
         # 1. Run Machine Learning Prediction
         raw_predictions = predictor.predict(raw_input, clip=True)
@@ -196,7 +224,7 @@ def predict():
     except Exception as e:
         return jsonify({
             "success": False,
-            "error": f"Prediction failed: {str(e)}"
+            "error": _err_msg("prediction_failed", lang, detail=str(e))
         }), 500
 
 
