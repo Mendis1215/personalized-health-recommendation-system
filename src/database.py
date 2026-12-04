@@ -152,6 +152,36 @@ class MongoDatabase:
             "created_at": now.isoformat()
         }
 
+    def _enrich_assessments(self, docs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Format timestamps and attach patient profile metadata (name, email)."""
+        if not docs or self.db is None:
+            return docs
+
+        patient_ids = list({d.get("patient_id") for d in docs if d.get("patient_id")})
+        patient_map: Dict[str, Dict[str, Any]] = {}
+        if patient_ids:
+            for p in self.db.patients.find({"patient_id": {"$in": patient_ids}}, {"_id": 0}):
+                patient_map[p["patient_id"]] = p
+
+        for doc in docs:
+            if isinstance(doc.get("created_at"), datetime):
+                doc["created_at"] = doc["created_at"].isoformat()
+            p_info = patient_map.get(doc.get("patient_id"), {})
+            doc.setdefault("patient_name", p_info.get("name", ""))
+            doc.setdefault("patient_email", p_info.get("email", ""))
+        return docs
+
+    def get_assessment_by_id(self, assessment_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve a single saved assessment document by its assessment_id."""
+        if not self.is_available():
+            return None
+
+        doc = self.db.assessments.find_one({"assessment_id": assessment_id}, {"_id": 0})
+        if not doc:
+            return None
+
+        return self._enrich_assessments([doc])[0]
+
     def get_patient_history(self, patient_id: str, limit: int = 20) -> List[Dict[str, Any]]:
         """Retrieve historical assessment records for a given patient."""
         if not self.is_available():
@@ -162,12 +192,7 @@ class MongoDatabase:
             {"_id": 0}
         ).sort("created_at", pymongo.DESCENDING).limit(limit)
 
-        history = []
-        for doc in cursor:
-            if isinstance(doc.get("created_at"), datetime):
-                doc["created_at"] = doc["created_at"].isoformat()
-            history.append(doc)
-        return history
+        return self._enrich_assessments(list(cursor))
 
     def get_recent_assessments(self, limit: int = 10) -> List[Dict[str, Any]]:
         """Retrieve recent assessments across all patients for the dashboard."""
@@ -179,12 +204,7 @@ class MongoDatabase:
             {"_id": 0}
         ).sort("created_at", pymongo.DESCENDING).limit(limit)
 
-        recent = []
-        for doc in cursor:
-            if isinstance(doc.get("created_at"), datetime):
-                doc["created_at"] = doc["created_at"].isoformat()
-            recent.append(doc)
-        return recent
+        return self._enrich_assessments(list(cursor))
 
 
 # Cached global instance

@@ -39,11 +39,22 @@ FALLBACK_GEMINI_MODELS = [
 
 def build_clinical_prompt(
     predictions: Dict[str, Dict[str, Any]],
-    patient_data: Dict[str, Any]
+    patient_data: Dict[str, Any],
+    lang: str = "en"
 ) -> str:
     """
     Construct an objective, context-rich medical prompt for the Gemini LLM.
+    Supports English ('en') and Sinhala ('si') recommendation output.
     """
+    lang = "si" if str(lang).lower().startswith("si") else "en"
+    lang_instruction = (
+        "\n[LANGUAGE REQUIREMENT]\n"
+        "Write ALL human-readable text fields ('title', 'message', and 'detail' inside priority_alerts, diet, exercise, lifestyle, and medical) in natural, clear, polite SINHALA (සිංහල Unicode script) suitable for a Sri Lankan patient.\n"
+        "Keep ALL JSON keys in English, keep 'overall_status' strictly one of ('Optimal', 'Moderate / Fair', 'High Clinical Alert'), and keep 'severity' strictly ('high' or 'medium')."
+        if lang == "si"
+        else "\n[LANGUAGE REQUIREMENT]\nWrite all text fields in clear, professional English."
+    )
+
     prompt = f"""You are an advanced Clinical Decision Support AI assisting a preventive healthcare clinic.
 A patient has completed a multi-marker health evaluation. Our supervised machine learning models predict the following 5 chronic disease risk scores:
 
@@ -61,6 +72,7 @@ A patient has completed a multi-marker health evaluation. Our supervised machine
 - Lipid Panel: Total Chol: {patient_data.get('cholesterol_total')} mg/dL | LDL: {patient_data.get('ldl_cholesterol')} | HDL: {patient_data.get('hdl_cholesterol')} | Triglycerides: {patient_data.get('triglycerides')}
 - Lifestyle: Smoking: {patient_data.get('smoking_status')} | Alcohol: {patient_data.get('alcohol_consumption_per_week')} drinks/week | Activity: {patient_data.get('physical_activity_minutes_per_week')} mins/week
 - Sleep: {patient_data.get('sleep_hours_per_day')} hrs/day | Screen Time: {patient_data.get('screen_time_hours_per_day')} hrs/day
+{lang_instruction}
 
 [INSTRUCTIONS]
 Generate an evidence-based clinical and lifestyle recommendation in STRICT JSON format with NO markdown code-block ticks (no ```json or ```).
@@ -109,22 +121,24 @@ def generate_gemini_recommendations(
     predictions: Dict[str, Dict[str, Any]],
     patient_data: Dict[str, Any],
     api_key: Optional[str] = None,
-    model: Optional[str] = None
+    model: Optional[str] = None,
+    lang: str = "en"
 ) -> Dict[str, Any]:
     """
     Call Gemini API to generate tailored clinical advice.
     Falls back cleanly to the rule-based clinical engine if unavailable.
     """
+    lang = "si" if str(lang).lower().startswith("si") else "en"
     key = (api_key or os.getenv("GEMINI_API_KEY", "") or GEMINI_API_KEY).strip()
     primary_mod = (model or os.getenv("GEMINI_MODEL", "") or GEMINI_MODEL).strip()
 
     # If key is absent, use rule-based engine directly
     if not key or key == "your_gemini_api_key_here":
-        fallback_res = generate_rule_based_recommendations(predictions, patient_data)
+        fallback_res = generate_rule_based_recommendations(predictions, patient_data, lang=lang)
         fallback_res["source"] = "rule-based (Gemini API key not configured)"
         return fallback_res
 
-    prompt = build_clinical_prompt(predictions, patient_data)
+    prompt = build_clinical_prompt(predictions, patient_data, lang=lang)
     headers = {"Content-Type": "application/json"}
     payload = {
         "contents": [{
@@ -161,11 +175,12 @@ def generate_gemini_recommendations(
                 parsed = json.loads(clean_text)
 
                 # Ensure required keys exist using rule-based defaults if omitted
-                defaults = generate_rule_based_recommendations(predictions, patient_data)
+                defaults = generate_rule_based_recommendations(predictions, patient_data, lang=lang)
                 for req_key in ["wellness_score", "overall_status", "priority_alerts", "diet", "exercise", "lifestyle", "medical"]:
                     if req_key not in parsed or parsed[req_key] is None:
                         parsed[req_key] = defaults[req_key]
 
+                parsed["lang"] = lang
                 parsed["source"] = f"Gemini AI ({mod})"
                 return parsed
             else:
@@ -174,6 +189,6 @@ def generate_gemini_recommendations(
             logger.warning(f"Gemini API ({mod}) request failed ({str(exc)}); trying next model if available.")
 
     # Graceful fallback to established rule-based engine
-    fallback = generate_rule_based_recommendations(predictions, patient_data)
+    fallback = generate_rule_based_recommendations(predictions, patient_data, lang=lang)
     fallback["source"] = "rule-based fallback (Gemini unavailable)"
     return fallback

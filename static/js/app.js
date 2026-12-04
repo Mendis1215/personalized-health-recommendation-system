@@ -3,44 +3,133 @@ let riskChartInstance = null;
 let currentLabels = [];
 let currentScores = [];
 let activeChartType = "radar";
+let historyCache = {};
+let currentLang = "en";
+let lastRendered = null;
+let lastHistoryItems = null;
+
+function t(key) {
+    const dict = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
+    return dict[key] !== undefined ? dict[key] : (TRANSLATIONS.en[key] || key);
+}
+
+function setLanguage(lang) {
+    currentLang = lang === "si" ? "si" : "en";
+    try {
+        localStorage.setItem("healthguard_lang", currentLang);
+    } catch (e) {
+        // Ignore storage errors
+    }
+
+    document.documentElement.lang = currentLang;
+    applyTranslations();
+
+    // Update language toggle buttons
+    const btnEn = document.getElementById("btn-lang-en");
+    const btnSi = document.getElementById("btn-lang-si");
+    if (btnEn && btnSi) {
+        if (currentLang === "en") {
+            btnEn.className = "px-2.5 py-1 rounded-md font-bold bg-white text-teal-700 shadow-sm transition";
+            btnSi.className = "px-2.5 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition";
+        } else {
+            btnSi.className = "px-2.5 py-1 rounded-md font-bold bg-white text-teal-700 shadow-sm transition";
+            btnEn.className = "px-2.5 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition";
+        }
+    }
+
+    // Refresh helper indicators
+    autoCalculateBMI();
+    autoCalculateWHR();
+
+    // Re-render visible results in the newly selected language without scrolling
+    if (lastRendered) {
+        renderResults(lastRendered.data, lastRendered.payload, false);
+    }
+
+    // Re-render history modal list if open
+    const histModal = document.getElementById("history-modal");
+    if (histModal && !histModal.classList.contains("hidden") && lastHistoryItems) {
+        renderHistoryItems(lastHistoryItems);
+    }
+}
+
+function applyTranslations() {
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+        const translated = t(key);
+        if (el.tagName === "TITLE") {
+            document.title = translated;
+        } else {
+            el.textContent = translated;
+        }
+    });
+
+    document.querySelectorAll("[data-i18n-html]").forEach(el => {
+        const key = el.getAttribute("data-i18n-html");
+        el.innerHTML = t(key);
+    });
+
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+        const key = el.getAttribute("data-i18n-placeholder");
+        el.setAttribute("placeholder", t(key));
+    });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    let savedLang = "en";
+    try {
+        savedLang = localStorage.getItem("healthguard_lang") || "en";
+    } catch (e) {
+        savedLang = "en";
+    }
+    setLanguage(savedLang);
+});
 
 // Auto-Calculate BMI from Height (cm) and Weight (kg)
 function autoCalculateBMI() {
-    const h = parseFloat(document.getElementById("calc_height").value);
-    const w = parseFloat(document.getElementById("calc_weight").value);
+    const hEl = document.getElementById("calc_height");
+    const wEl = document.getElementById("calc_weight");
     const indicator = document.getElementById("bmi-calc-indicator");
+    if (!hEl || !wEl || !indicator) return;
+
+    const h = parseFloat(hEl.value);
+    const w = parseFloat(wEl.value);
 
     if (h > 50 && w > 10) {
         const heightM = h / 100.0;
         const bmi = (w / (heightM * heightM)).toFixed(1);
         const bmiInput = document.getElementById("input_bmi");
         bmiInput.value = bmi;
-        indicator.textContent = `Calculated BMI: ${bmi}`;
+        indicator.textContent = `${t("ind_calc_bmi")} ${bmi}`;
         indicator.className = "text-xs font-bold text-teal-700";
         bmiInput.classList.add("bg-teal-50");
         setTimeout(() => bmiInput.classList.remove("bg-teal-50"), 400);
     } else {
-        indicator.textContent = "Enter height & weight";
+        indicator.textContent = t("ind_enter_hw");
         indicator.className = "text-xs text-slate-500 italic";
     }
 }
 
 // Auto-Calculate Waist-to-Hip Ratio from Waist (cm) and Hip (cm)
 function autoCalculateWHR() {
-    const waist = parseFloat(document.getElementById("calc_waist").value);
-    const hip = parseFloat(document.getElementById("calc_hip").value);
+    const waistEl = document.getElementById("calc_waist");
+    const hipEl = document.getElementById("calc_hip");
     const indicator = document.getElementById("whr-calc-indicator");
+    if (!waistEl || !hipEl || !indicator) return;
+
+    const waist = parseFloat(waistEl.value);
+    const hip = parseFloat(hipEl.value);
 
     if (waist >= 30 && hip >= 40) {
         const whr = (waist / hip).toFixed(2);
         const whrInput = document.getElementById("input_waist_to_hip_ratio");
         whrInput.value = whr;
-        indicator.textContent = `Calculated WHR: ${whr}`;
+        indicator.textContent = `${t("ind_calc_whr")} ${whr}`;
         indicator.className = "text-xs font-bold text-teal-700";
         whrInput.classList.add("bg-teal-50");
         setTimeout(() => whrInput.classList.remove("bg-teal-50"), 400);
     } else {
-        indicator.textContent = "Enter waist & hip";
+        indicator.textContent = t("ind_enter_wh");
         indicator.className = "text-xs text-slate-500 italic";
     }
 }
@@ -49,13 +138,14 @@ function autoCalculateWHR() {
 function resetForm() {
     document.getElementById("health-form").reset();
     document.getElementById("results-section").classList.add("hidden");
+    lastRendered = null;
     document.getElementById("calc_height").value = "";
     document.getElementById("calc_weight").value = "";
-    document.getElementById("bmi-calc-indicator").textContent = "Enter height & weight";
+    document.getElementById("bmi-calc-indicator").textContent = t("ind_enter_hw");
     document.getElementById("bmi-calc-indicator").className = "text-xs text-slate-500 italic";
     document.getElementById("calc_waist").value = "";
     document.getElementById("calc_hip").value = "";
-    document.getElementById("whr-calc-indicator").textContent = "Enter waist & hip";
+    document.getElementById("whr-calc-indicator").textContent = t("ind_enter_wh");
     document.getElementById("whr-calc-indicator").className = "text-xs text-slate-500 italic";
     hideError();
 }
@@ -80,7 +170,7 @@ async function submitAssessment(event) {
 
     const form = document.getElementById("health-form");
     const formData = new FormData(form);
-    const payload = {};
+    const payload = { lang: currentLang };
 
     formData.forEach((value, key) => {
         if (value !== "") {
@@ -90,7 +180,7 @@ async function submitAssessment(event) {
 
     // Client-side quick check
     if (parseFloat(payload.systolic_bp) <= parseFloat(payload.diastolic_bp)) {
-        showError("Systolic Blood Pressure must be strictly greater than Diastolic Blood Pressure.");
+        showError(t("err_bp"));
         return;
     }
 
@@ -111,13 +201,13 @@ async function submitAssessment(event) {
         const data = await res.json();
 
         if (!res.ok || !data.success) {
-            showError(data.error || "An error occurred during risk evaluation.");
+            showError(data.error || t("err_generic"));
             return;
         }
 
-        renderResults(data, payload);
+        renderResults(data, payload, true);
     } catch (err) {
-        showError("Network or server connection error: " + err.message);
+        showError(t("err_network") + err.message);
     } finally {
         document.getElementById("loading-state").classList.add("hidden");
         document.getElementById("submit-btn").disabled = false;
@@ -125,16 +215,19 @@ async function submitAssessment(event) {
 }
 
 // Render Results & Visualization
-function renderResults(data, submittedPayload) {
+function renderResults(data, submittedPayload, shouldScroll = true) {
+    lastRendered = { data, payload: submittedPayload };
     const { predictions, recommendations, database_record } = data;
     const resultsSection = document.getElementById("results-section");
+    const dict = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
 
     // 1. Overall Wellness Score & Status
     const wellnessVal = recommendations.wellness_score;
     document.getElementById("wellness-score-val").textContent = wellnessVal;
 
     const statusBadge = document.getElementById("wellness-status-badge");
-    statusBadge.textContent = recommendations.overall_status;
+    const rawStatus = recommendations.overall_status || "Optimal";
+    statusBadge.textContent = (dict.statuses && dict.statuses[rawStatus]) ? dict.statuses[rawStatus] : rawStatus;
     const gauge = document.getElementById("wellness-gauge");
 
     if (wellnessVal >= 70) {
@@ -150,10 +243,15 @@ function renderResults(data, submittedPayload) {
 
     // Database Status Tag
     const dbTag = document.getElementById("db-saved-status");
-    if (database_record && database_record.saved) {
-        dbTag.textContent = `Record saved to MongoDB (ID: ${database_record.assessment_id})`;
+    if (database_record && database_record.is_historic) {
+        const dateLabel = database_record.created_at
+            ? new Date(database_record.created_at).toLocaleString()
+            : "";
+        dbTag.textContent = `${t("db_viewing_prefix")} (ID: ${database_record.assessment_id}${dateLabel ? " • " + dateLabel : ""})`;
+    } else if (database_record && database_record.saved) {
+        dbTag.textContent = `${t("db_saved_prefix")} (ID: ${database_record.assessment_id})`;
     } else {
-        dbTag.textContent = "Offline mode active (not saved to MongoDB)";
+        dbTag.textContent = t("db_offline");
     }
 
     // Gemini Advisor Badge
@@ -164,15 +262,19 @@ function renderResults(data, submittedPayload) {
             advBadge.innerHTML = `<i class="fa-solid fa-sparkles mr-1.5 text-teal-600"></i> ${recommendations.source}`;
         } else {
             advBadge.className = "inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700";
-            advBadge.innerHTML = `<i class="fa-solid fa-stethoscope mr-1.5 text-slate-500"></i> Evidence-Based Clinical Rules`;
+            advBadge.innerHTML = `<i class="fa-solid fa-stethoscope mr-1.5 text-slate-500"></i> ${t("advisor_rules")}`;
         }
     }
 
     // Print Patient Info
     const pInfo = document.getElementById("report-patient-info");
     if (pInfo) {
-        const pName = submittedPayload.patient_name || submittedPayload.patient_id || "Anonymous Patient";
-        pInfo.textContent = `Patient: ${pName} | Age: ${submittedPayload.Age} | Gender: ${submittedPayload.gender}`;
+        const pName = submittedPayload.patient_name || submittedPayload.patient_id || t("patient_anon");
+        const localizedGender =
+            submittedPayload.gender === "Male" ? t("opt_male") :
+            submittedPayload.gender === "Female" ? t("opt_female") :
+            submittedPayload.gender === "Other" ? t("opt_other") : submittedPayload.gender;
+        pInfo.textContent = `${t("lbl_patient")}: ${pName} | ${t("lbl_age_short")}: ${submittedPayload.Age} | ${t("lbl_gender_short")}: ${localizedGender}`;
     }
 
     // 2. Priority Alerts
@@ -188,10 +290,12 @@ function renderResults(data, submittedPayload) {
             alertDiv.innerHTML = `
                 <i class="fa-solid fa-triangle-exclamation mt-0.5 ${isHigh ? "text-rose-600" : "text-amber-600"}"></i>
                 <div>
-                    <strong class="font-bold">${alert.title}:</strong>
-                    <span>${alert.message}</span>
+                    <strong class="font-bold"></strong>
+                    <span></span>
                 </div>
             `;
+            alertDiv.querySelector("strong").textContent = `${alert.title}: `;
+            alertDiv.querySelector("span").textContent = alert.message;
             alertsBox.appendChild(alertDiv);
         });
     }
@@ -211,7 +315,9 @@ function renderResults(data, submittedPayload) {
     };
 
     Object.values(predictions).forEach(p => {
-        chartLabels.push(p.name);
+        const displayName = (dict.conditions && dict.conditions[p.name]) ? dict.conditions[p.name] : p.name;
+        const displayLevel = (dict.levels && dict.levels[p.level]) ? dict.levels[p.level] : p.level;
+        chartLabels.push(displayName);
         chartScores.push(p.score);
 
         let badgeClass = "bg-emerald-100 text-emerald-800 border-emerald-200";
@@ -234,11 +340,11 @@ function renderResults(data, submittedPayload) {
                     <div class="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-teal-600 text-xs">
                         <i class="fa-solid ${icon}"></i>
                     </div>
-                    <span class="font-bold text-sm text-slate-800">${p.name}</span>
+                    <span class="font-bold text-sm text-slate-800">${displayName}</span>
                 </div>
                 <div class="flex items-center space-x-2">
                     <span class="text-sm font-extrabold text-slate-900">${p.score}%</span>
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badgeClass}">${p.level}</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badgeClass}">${displayLevel}</span>
                 </div>
             </div>
             <!-- Progress Bar -->
@@ -258,9 +364,11 @@ function renderResults(data, submittedPayload) {
     populateList("lifestyle-recs-list", recommendations.lifestyle || []);
     populateList("medical-recs-list", recommendations.medical || []);
 
-    // Display results section & scroll
+    // Display results section & scroll if triggered by submit/view
     resultsSection.classList.remove("hidden");
-    resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (shouldScroll) {
+        resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
 }
 
 function populateList(elementId, items) {
@@ -272,10 +380,12 @@ function populateList(elementId, items) {
         li.innerHTML = `
             <i class="fa-solid fa-circle-check text-teal-600 mt-1 flex-shrink-0 text-[10px]"></i>
             <div>
-                <strong class="font-semibold text-slate-800">${item.title}:</strong>
-                <span class="text-slate-600">${item.detail}</span>
+                <strong class="font-semibold text-slate-800"></strong>
+                <span class="text-slate-600"></span>
             </div>
         `;
+        li.querySelector("strong").textContent = `${item.title}: `;
+        li.querySelector("span").textContent = item.detail;
         list.appendChild(li);
     });
 }
@@ -316,7 +426,7 @@ function renderChart(labels, scores, type = "radar") {
             data: {
                 labels: labels,
                 datasets: [{
-                    label: "Risk Score (%)",
+                    label: t("chart_label"),
                     data: scores,
                     backgroundColor: "rgba(13, 148, 136, 0.2)",
                     borderColor: "#0d9488",
@@ -353,7 +463,7 @@ function renderChart(labels, scores, type = "radar") {
             data: {
                 labels: labels,
                 datasets: [{
-                    label: "Predicted Risk (%)",
+                    label: t("chart_label"),
                     data: scores,
                     backgroundColor: backgroundColors,
                     borderRadius: 6
@@ -377,7 +487,7 @@ function renderChart(labels, scores, type = "radar") {
                 },
                 plugins: {
                     legend: { display: false },
-                    tooltip: { callbacks: { label: c => ` Risk Score: ${c.parsed.x}%` } }
+                    tooltip: { callbacks: { label: c => ` ${t("chart_label")}: ${c.parsed.x}%` } }
                 }
             }
         });
@@ -388,7 +498,7 @@ function prepareAndPrint() {
     const reportDate = document.getElementById("report-date");
     if (reportDate) {
         const now = new Date();
-        reportDate.textContent = `Generated: ${now.toLocaleDateString()} at ${now.toLocaleTimeString()}`;
+        reportDate.textContent = `${now.toLocaleDateString()} • ${now.toLocaleTimeString()}`;
     }
     window.print();
 }
@@ -405,7 +515,8 @@ function closeHistoryModal() {
 
 async function loadRecentHistory() {
     const list = document.getElementById("history-content-list");
-    list.innerHTML = `<p class="text-center py-4 text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Loading recent records from MongoDB...</p>`;
+    lastHistoryItems = null;
+    list.innerHTML = `<p class="text-center py-4 text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i> ${t("hist_loading")}</p>`;
 
     try {
         const res = await fetch("/api/recent-assessments");
@@ -413,10 +524,10 @@ async function loadRecentHistory() {
         if (json.assessments && json.assessments.length > 0) {
             renderHistoryItems(json.assessments);
         } else {
-            list.innerHTML = `<p class="text-center py-6 text-slate-400 italic">No saved assessments in MongoDB yet.</p>`;
+            list.innerHTML = `<p class="text-center py-6 text-slate-400 italic">${t("hist_empty")}</p>`;
         }
     } catch (e) {
-        list.innerHTML = `<p class="text-center py-4 text-rose-500">Unable to load MongoDB records: ${e.message}</p>`;
+        list.innerHTML = `<p class="text-center py-4 text-rose-500">${t("err_network")}${e.message}</p>`;
     }
 }
 
@@ -425,7 +536,8 @@ async function searchPatientHistory() {
     if (!pid) return loadRecentHistory();
 
     const list = document.getElementById("history-content-list");
-    list.innerHTML = `<p class="text-center py-4 text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Searching history for ${pid}...</p>`;
+    lastHistoryItems = null;
+    list.innerHTML = `<p class="text-center py-4 text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i> ${t("hist_searching")} ${pid}...</p>`;
 
     try {
         const res = await fetch(`/api/history/${encodeURIComponent(pid)}`);
@@ -433,35 +545,140 @@ async function searchPatientHistory() {
         if (json.history && json.history.length > 0) {
             renderHistoryItems(json.history);
         } else {
-            list.innerHTML = `<p class="text-center py-6 text-slate-400 italic">No assessment history found for patient ID: <strong>${pid}</strong>.</p>`;
+            list.innerHTML = "";
+            const emptyP = document.createElement("p");
+            emptyP.className = "text-center py-6 text-slate-400 italic";
+            emptyP.textContent = `${t("hist_not_found")} `;
+            const pidStrong = document.createElement("strong");
+            pidStrong.textContent = pid;
+            emptyP.appendChild(pidStrong);
+            list.appendChild(emptyP);
         }
     } catch (e) {
-        list.innerHTML = `<p class="text-center py-4 text-rose-500">Error: ${e.message}</p>`;
+        list.innerHTML = `<p class="text-center py-4 text-rose-500">${t("err_network")}${e.message}</p>`;
     }
 }
 
 function renderHistoryItems(items) {
+    lastHistoryItems = items;
     const list = document.getElementById("history-content-list");
+    const dict = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
     list.innerHTML = "";
+
     items.forEach(doc => {
+        if (doc.assessment_id) {
+            historyCache[doc.assessment_id] = doc;
+        }
+
         const itemDiv = document.createElement("div");
-        itemDiv.className = "p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between";
-        const dateStr = doc.created_at ? new Date(doc.created_at).toLocaleDateString() : "Recent";
-        itemDiv.innerHTML = `
-            <div>
-                <strong class="font-bold text-slate-900">${doc.patient_id}</strong>
-                <span class="text-slate-500 text-[11px] ml-2">(${dateStr})</span>
-                <p class="text-[11px] text-slate-600 mt-0.5">Status: <span class="font-semibold">${doc.overall_status || 'Assessed'}</span> &bull; Wellness: ${doc.wellness_score || 0}%</p>
-            </div>
-            <button type="button" onclick="loadHistoricAssessment('${doc.assessment_id}')" class="px-2.5 py-1 text-[11px] font-semibold rounded bg-teal-50 text-teal-700 hover:bg-teal-100">
-                View
-            </button>
-        `;
+        itemDiv.className = "p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3";
+
+        const infoDiv = document.createElement("div");
+        const titleRow = document.createElement("div");
+        const nameStrong = document.createElement("strong");
+        nameStrong.className = "font-bold text-slate-900";
+        nameStrong.textContent = doc.patient_name
+            ? `${doc.patient_name} (${doc.patient_id})`
+            : doc.patient_id;
+
+        const dateSpan = document.createElement("span");
+        dateSpan.className = "text-slate-500 text-[11px] ml-2";
+        const dateStr = doc.created_at ? new Date(doc.created_at).toLocaleString() : "";
+        dateSpan.textContent = dateStr ? `(${dateStr})` : "";
+
+        titleRow.appendChild(nameStrong);
+        titleRow.appendChild(dateSpan);
+
+        const rawStatus = doc.overall_status || "Optimal";
+        const dispStatus = (dict.statuses && dict.statuses[rawStatus]) ? dict.statuses[rawStatus] : rawStatus;
+        const metaP = document.createElement("p");
+        metaP.className = "text-[11px] text-slate-600 mt-0.5";
+        metaP.textContent = `${t("lbl_status")}: ${dispStatus} • ${t("lbl_wellness_short")}: ${doc.wellness_score ?? 0}%`;
+
+        infoDiv.appendChild(titleRow);
+        infoDiv.appendChild(metaP);
+
+        const viewBtn = document.createElement("button");
+        viewBtn.type = "button";
+        viewBtn.className = "px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200 transition flex-shrink-0";
+        viewBtn.textContent = t("hist_btn_view");
+        viewBtn.addEventListener("click", () => loadHistoricAssessment(doc.assessment_id));
+
+        itemDiv.appendChild(infoDiv);
+        itemDiv.appendChild(viewBtn);
         list.appendChild(itemDiv);
     });
 }
 
-function loadHistoricAssessment(aid) {
-    // Closes modal
+async function loadHistoricAssessment(aid) {
+    let doc = historyCache[aid];
+
+    if (!doc) {
+        try {
+            const res = await fetch(`/api/assessment/${encodeURIComponent(aid)}`);
+            const json = await res.json();
+            if (res.ok && json.success) {
+                doc = json.assessment;
+            }
+        } catch (err) {
+            showError(t("err_hist_load") + err.message);
+            closeHistoryModal();
+            return;
+        }
+    }
+
+    if (!doc) {
+        showError(t("err_hist_missing"));
+        closeHistoryModal();
+        return;
+    }
+
+    // 1. Populate patient identity fields
+    const pidEl = document.getElementById("input_patient_id");
+    const pnameEl = document.getElementById("input_patient_name");
+    const pemailEl = document.getElementById("input_patient_email");
+    if (pidEl) pidEl.value = doc.patient_id || "";
+    if (pnameEl) pnameEl.value = doc.patient_name || "";
+    if (pemailEl) pemailEl.value = doc.patient_email || "";
+
+    // 2. Populate form inputs with saved biomarkers
+    const biomarkers = doc.raw_biomarkers || {};
+    for (const [field, val] of Object.entries(biomarkers)) {
+        const input = document.getElementById(`input_${field}`);
+        if (input && val !== undefined && val !== null) {
+            input.value = val;
+        }
+    }
+
+    // 3. Reset helper calculator fields to avoid stale values
+    ["calc_height", "calc_weight", "calc_waist", "calc_hip"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
+    });
+    autoCalculateBMI();
+    autoCalculateWHR();
+
+    hideError();
     closeHistoryModal();
+
+    // 4. Render saved predictions, chart, and recommendations
+    renderResults(
+        {
+            predictions: doc.predictions || {},
+            recommendations: doc.recommendations || {},
+            database_record: {
+                saved: true,
+                is_historic: true,
+                assessment_id: doc.assessment_id,
+                patient_id: doc.patient_id,
+                created_at: doc.created_at
+            }
+        },
+        {
+            ...biomarkers,
+            patient_id: doc.patient_id,
+            patient_name: doc.patient_name
+        },
+        true
+    );
 }

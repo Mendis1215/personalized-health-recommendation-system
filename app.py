@@ -166,13 +166,14 @@ def predict():
         patient_name = payload.get("patient_name") or payload.get("name")
         patient_id = payload.get("patient_id")
         patient_email = payload.get("patient_email") or payload.get("email")
+        lang = payload.get("lang", "en")
 
         # 1. Run Machine Learning Prediction
         raw_predictions = predictor.predict(raw_input, clip=True)
         formatted_risks = format_risk_scores(raw_predictions)
 
-        # 2. Generate Recommendations (Gemini AI with automatic fallback)
-        recommendations = generate_gemini_recommendations(formatted_risks, raw_input)
+        # 2. Generate Recommendations (Gemini AI with automatic fallback, in user's selected language)
+        recommendations = generate_gemini_recommendations(formatted_risks, raw_input, lang=lang)
 
         # 3. Persist to MongoDB
         db_res = db_instance.save_assessment(
@@ -221,6 +222,22 @@ def get_recent():
         "success": True,
         "count": len(recent),
         "assessments": recent
+    })
+
+
+@app.route("/api/assessment/<assessment_id>", methods=["GET"])
+def get_assessment(assessment_id: str):
+    """Retrieve a single saved assessment record by assessment_id."""
+    doc = db_instance.get_assessment_by_id(assessment_id)
+    if not doc:
+        return jsonify({
+            "success": False,
+            "error": f"Assessment '{assessment_id}' not found."
+        }), 404
+
+    return jsonify({
+        "success": True,
+        "assessment": doc
     })
 
 
